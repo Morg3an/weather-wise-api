@@ -11,6 +11,7 @@ use App\Exceptions\CityNotFoundException;
 use App\Exceptions\WeatherUnavailableException;
 use App\Exceptions\WeatherUpstreamException;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Throwable;
 
 class OpenWeatherService
@@ -150,19 +151,23 @@ class OpenWeatherService
     /** Resolve a city to its name, latitude and longitude using the OWM geo API. */
     private function geocode(string $city): array
     {
-        return Cache::remember("geo:$city", $this->ttl * 60, function () use ($city) {
+        $key   = 'geo:'.hash('sha256', Str::lower(trim($city)));
+        $found = Cache::get($key);
+
+        if ($found === null) {
             $json = $this->get('geocode', self::GEO_PATH, [
                 'q'     => $city,
                 'limit' => 1,
             ]);
 
-            if (! isset($json[0]['lat'], $json[0]['lon'])) { // not empty(): 0 is a valid coordinate
-                Cache::put("geo:$city", null, 60); // brief negative-cache
-                throw new CityNotFoundException();
-            }
+            $found = isset($json[0]['lat'], $json[0]['lon']) // not empty(): 0 is a valid coordinate
+                ? ['name' => $json[0]['name'] ?? null, 'lat' => $json[0]['lat'], 'lon' => $json[0]['lon']]
+                : false; // not null: the cache reads null as "nothing stored"
 
-            return ['name' => $json[0]['name'] ?? null, 'lat' => $json[0]['lat'], 'lon' => $json[0]['lon']];
-        });
+            Cache::put($key, $found, $found ? $this->ttl * 60 : 60);
+        }
+
+        return $found ?: throw new CityNotFoundException();
     }
 
     /** Places near a coordinate, nearest first. An empty list is a valid, cached answer. */
