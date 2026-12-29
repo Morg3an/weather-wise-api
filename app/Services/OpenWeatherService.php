@@ -35,7 +35,7 @@ class OpenWeatherService
     {
         $this->base = rtrim(config('services.openweather.base', 'https://api.openweathermap.org'), '/');
         $this->key = config('services.openweather.key');
-        $this->ttl = (int) config('services.openweather.ttl', 10);
+        $this->ttl = max(1, (int) (config('services.openweather.ttl') ?: 10)); // a blank setting must not turn the cache off
     }
 
     /* ====================================================================== */
