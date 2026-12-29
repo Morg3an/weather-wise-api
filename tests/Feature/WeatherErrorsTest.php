@@ -101,6 +101,37 @@ class WeatherErrorsTest extends TestCase
             ->assertExactJson(['message' => 'Weather provider returned an error.']);
     }
 
+    #[TestWith(['current', ['current' => ['temp' => 'n/a'], 'daily' => []]])]
+    #[TestWith(['current', ['current' => ['wind_speed' => 'n/a'], 'daily' => []]])]
+    #[TestWith(['current', ['current' => ['weather' => 'rain'], 'daily' => []]])]
+    #[TestWith(['forecast', ['current' => [], 'daily' => [['temp' => ['day' => 'n/a']]]]])]
+    #[TestWith(['forecast', ['timezone_offset' => 'n/a', 'current' => [], 'daily' => []]])]
+    public function test_wrong_data_type_is_an_upstream_error_and_is_not_cached(string $endpoint, array $payload): void
+    {
+        Http::fake([
+            '*/geo/1.0/direct*' => Http::response([['name' => 'London', 'lat' => 51.51, 'lon' => -0.13]]),
+            '*/data/3.0/onecall*' => Http::sequence()->push($payload)->push(['current' => ['temp' => 20], 'daily' => []]),
+        ]);
+
+        $this->get("/api/weather/$endpoint?city=London")
+            ->assertStatus(502)
+            ->assertExactJson(['message' => 'Weather provider returned an error.']);
+        $this->assertLogIsClean();
+
+        $this->get("/api/weather/$endpoint?city=London")->assertOk();
+    }
+
+    #[TestWith([['name' => 'London', 'lat' => 'n/a', 'lon' => 0]])]
+    #[TestWith([['name' => ['London'], 'lat' => 51.51, 'lon' => -0.13]])]
+    public function test_wrong_data_type_in_a_city_lookup_is_an_upstream_error(array $place): void
+    {
+        Http::fake(['*' => Http::response([$place])]);
+
+        $this->get('/api/weather/current?city=London')
+            ->assertStatus(502)
+            ->assertExactJson(['message' => 'Weather provider returned an error.']);
+    }
+
     public function test_slow_provider_is_given_up_on_quickly(): void
     {
         $limits = [];

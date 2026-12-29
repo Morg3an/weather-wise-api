@@ -74,9 +74,7 @@ class OpenWeatherService
     /** @return array{name: ?string, lat: float, lon: float} */
     public function placeByCity(string $city): array
     {
-        $found = $this->geocode($city);
-
-        return $this->place($found['name'], $found['lat'], $found['lon']);
+        return $this->geocode($city);
     }
 
     /**
@@ -89,7 +87,8 @@ class OpenWeatherService
         $place = $this->place(null, $lat, $lon);
 
         try {
-            $place['name'] = $this->reverseGeocode($place['lat'], $place['lon'])[0]['name'] ?? null;
+            $name = $this->reverseGeocode($place['lat'], $place['lon'])[0]['name'] ?? null;
+            $place['name'] = is_string($name) ? $name : null;
         } catch (WeatherUpstreamException|WeatherUnavailableException) {
             // Already logged in get(). The failure is not cached, so the next request retries.
         }
@@ -152,6 +151,20 @@ class OpenWeatherService
         return ['name' => $name, 'lat' => round($lat, 2), 'lon' => round($lon, 2)];
     }
 
+    /**
+     * Read a payload. Data of the wrong type is a provider error, not a crash.
+     * Call this before caching, so that an unusable payload is never stored.
+     */
+    private function parse(string $endpoint, callable $read): mixed
+    {
+        try {
+            return $read();
+        } catch (Throwable) {
+            Log::error('OpenWeather payload is unusable', ['endpoint' => $endpoint]);
+            throw new WeatherUpstreamException;
+        }
+    }
+
     /** Resolve a city to its name, latitude and longitude using the OWM geo API. */
     private function geocode(string $city): array
     {
@@ -165,7 +178,7 @@ class OpenWeatherService
             ]);
 
             $found = isset($json[0]['lat'], $json[0]['lon']) // not empty(): 0 is a valid coordinate
-                ? ['name' => $json[0]['name'] ?? null, 'lat' => $json[0]['lat'], 'lon' => $json[0]['lon']]
+                ? $this->parse('geocode', fn () => $this->place($json[0]['name'] ?? null, $json[0]['lat'], $json[0]['lon']))
                 : false; // not null: the cache reads null as "nothing stored"
 
             Cache::put($key, $found, $found ? $this->ttl * 60 : 60);
@@ -195,15 +208,12 @@ class OpenWeatherService
                 'units' => 'metric',
             ]);
 
-            // Throwing here keeps an unusable payload out of the cache.
-            if (! is_array($raw['current'] ?? null)
-                || ! is_array($raw['daily'] ?? null)
-                || ! Arr::every($raw['daily'], fn ($day) => is_array($day))) {
-                Log::error('OpenWeather payload has no weather', ['endpoint' => 'onecall']);
-                throw new WeatherUpstreamException;
-            }
+            return $this->parse('onecall', function () use ($raw) {
+                $this->mapCurrent(null, $raw);
+                array_map($this->mapDay(...), $raw['daily']);
 
-            return $raw;
+                return $raw;
+            });
         });
     }
 

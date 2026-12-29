@@ -70,6 +70,7 @@ class WeatherLocationTest extends TestCase
     {
         return [
             'no name found' => [fn () => Http::response([])],
+            'name is not text' => [fn () => Http::response([['name' => ['London']]])],
             'provider error' => [fn () => Http::response(['message' => 'error'], 500)],
             'unreachable' => [fn () => throw new ConnectionException('timeout')],
         ];
