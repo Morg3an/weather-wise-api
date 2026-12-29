@@ -192,7 +192,9 @@ class OpenWeatherService
             ]);
 
             // Throwing here keeps an unusable payload out of the cache.
-            if (! is_array($raw['current'] ?? null) || ! is_array($raw['daily'] ?? null)) {
+            if (! is_array($raw['current'] ?? null)
+                || ! is_array($raw['daily'] ?? null)
+                || ! Arr::every($raw['daily'], fn ($day) => is_array($day))) {
                 Log::error('OpenWeather payload has no weather', ['endpoint' => 'onecall']);
                 throw new WeatherUpstreamException();
             }
@@ -215,7 +217,7 @@ class OpenWeatherService
         }
 
         try {
-            $resp = Http::timeout(10)->get($this->buildUrl($path), $query + ['appid' => $this->key]);
+            $resp = Http::connectTimeout(2)->timeout(5)->get($this->buildUrl($path), $query + ['appid' => $this->key]);
         } catch (Throwable $e) {
             Log::error('OpenWeather unreachable', ['endpoint' => $endpoint, 'exception' => $e::class]);
             throw new WeatherUnavailableException();

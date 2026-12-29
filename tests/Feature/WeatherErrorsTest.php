@@ -89,6 +89,32 @@ class WeatherErrorsTest extends TestCase
             ->assertExactJson(['message' => 'Weather provider returned an error.']);
     }
 
+    public function test_malformed_forecast_day_is_an_upstream_error(): void
+    {
+        Http::fake([
+            '*/geo/1.0/direct*' => Http::response([['name' => 'London', 'lat' => 51.51, 'lon' => -0.13]]),
+            '*/data/3.0/onecall*' => Http::response(['current' => ['temp' => 20], 'daily' => [['dt' => 1], 'broken']]),
+        ]);
+
+        $this->get('/api/weather/forecast?city=London')
+            ->assertStatus(502)
+            ->assertExactJson(['message' => 'Weather provider returned an error.']);
+    }
+
+    public function test_slow_provider_is_given_up_on_quickly(): void
+    {
+        $limits = [];
+        Http::fake(function ($request, array $options) use (&$limits) {
+            $limits = [$options['connect_timeout'], $options['timeout']];
+
+            return Http::response([]);
+        });
+
+        $this->get('/api/weather/current?city=London');
+
+        $this->assertSame([2, 5], $limits);
+    }
+
     #[TestWith([null])]
     #[TestWith([''])]
     public function test_missing_key_is_a_clean_503(?string $key): void
