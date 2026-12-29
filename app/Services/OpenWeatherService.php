@@ -180,7 +180,7 @@ class OpenWeatherService
         ]));
     }
 
-    /** Raw One Call 3.0 payload. Both endpoints share it, so a page load makes one request. */
+    /** Raw One Call 3.0 payload. Both endpoints share it, but only once the first request has stored it. */
     private function oneCall(float $lat, float $lon): array
     {
         return Cache::remember("onecall:$lat,$lon", $this->ttl * 60, function () use ($lat, $lon) {
