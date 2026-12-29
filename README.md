@@ -8,7 +8,8 @@ keeps the OpenWeather key out of the browser.
 ## Setup
 
 You need PHP 8.3 or newer, [Composer](https://getcomposer.org) and an
-OpenWeather key with the One Call API 3.0 plan. There is no database to set up.
+OpenWeather key with the One Call subscription. A new key can take a few hours to
+work. There is no database to set up.
 
 ```bash
 git clone https://github.com/Morg3an/weather-wise-api.git
@@ -143,7 +144,8 @@ style check.
 - Use `/up` as the host's health check. It shows only that the app runs, so
   also monitor `/api/weather/current?city=London`. Check it every 10 minutes or
   less often, because checks count towards the 300 a day.
-- Set a daily call limit in your OpenWeather account. The rate limits are
+- Set the daily call limit in your OpenWeather account to 1,000. The first 1,000
+  calls a day are free, but the default limit is 2,000. The rate limits here are
   per visitor and do not cap total use.
 
 ## Roadmap

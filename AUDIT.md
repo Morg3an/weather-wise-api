@@ -212,9 +212,13 @@ or check covers it. Test names refer to files in `tests/Feature`.
 ### 15. Unused code, packages and stock files
 
 - **Wrong:** the repo held an unused forecast class, two development packages
-  nobody used, and the framework's own changelog and welcome page.
+  nobody used, and the framework's own changelog and welcome page. It also held
+  its starter files for users, a database, email and background jobs, and an
+  address under `/storage` for reading and uploading files. That address refused
+  every request without a signed link.
 - **Impact:** more to read and keep updated.
-- **Fix:** removed them. (`baa3851b`, `aa312594`, `c875a04b`, `6803ba34`)
+- **Fix:** removed them, and turned the `/storage` address off. (`baa3851b`,
+  `aa312594`, `c875a04b`, `6803ba34`, and later commits)
 - **Checked by:** the full test suite and `composer audit` after the removal.
 
 ## Known limits
@@ -232,6 +236,8 @@ or check covers it. Test names refer to files in `tests/Feature`.
 - **Failed OpenWeather calls are not remembered.** During an outage, every
   request tries again.
 - **Two first requests for one place, at the same moment, each call OpenWeather.**
+  The website asks for the current weather first and then the forecast, so one
+  visit does not cause this.
 - **The forecast has fewer than five days if OpenWeather sends fewer.**
 - **GitHub Actions does not build the Docker image.** It was built and run by
   hand.
