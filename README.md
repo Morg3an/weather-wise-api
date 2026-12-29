@@ -21,7 +21,7 @@ php artisan key:generate
 Put your key in `.env`:
 
 ```env
-OPENWEATHER_KEY=your_key
+OPENWEATHER_API_KEY=your_key
 ```
 
 Start the server and try it:
@@ -33,7 +33,7 @@ curl "http://localhost:8000/api/weather/current?city=London"
 
 | Setting | Meaning | Value in `.env.example` |
 |---|---|---|
-| `OPENWEATHER_KEY` | Your OpenWeather key | empty |
+| `OPENWEATHER_API_KEY` | Your OpenWeather key | empty |
 | `OPENWEATHER_TTL` | Minutes to keep weather and city lookups | `10` |
 | `FRONTEND_URL` | The only website that may call the API from a browser | `http://localhost:9002` |
 | `CACHE_STORE` | Where lookups and rate limits are kept | `file` |
@@ -136,7 +136,7 @@ style check.
   set. It turns debug mode off, logs to `stderr` and contains no keys.
 - Without Docker, set `APP_ENV=production` and `APP_DEBUG=false`. Debug mode
   shows server details to visitors.
-- Set `APP_KEY` (from `php artisan key:generate --show`), `OPENWEATHER_KEY` and
+- Set `APP_KEY` (from `php artisan key:generate --show`), `OPENWEATHER_API_KEY` and
   `FRONTEND_URL` in the host's settings, never in the repo.
 - Behind a proxy, set `trustProxies` in `bootstrap/app.php` to the proxy's
   addresses. Without it, all visitors share the same rate limits. Do not use `*`.
