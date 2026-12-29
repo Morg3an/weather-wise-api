@@ -5,9 +5,12 @@ namespace App\Services;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
-use RuntimeException;
 use App\DTO\CurrentWeather;
+use App\Exceptions\CityNotFoundException;
+use App\Exceptions\WeatherUnavailableException;
+use App\Exceptions\WeatherUpstreamException;
 use Illuminate\Support\Arr;
+use Throwable;
 
 class OpenWeatherService
 {
@@ -19,7 +22,7 @@ class OpenWeatherService
     private const DEFAULT_TZ_OFFSET = 0;
 
     private string $base;
-    private string $key;
+    private ?string $key;
     private int    $ttl;   // cache lifetime (minutes)
 
     public function __construct()
@@ -43,7 +46,6 @@ class OpenWeatherService
             'lon'     => $coords['lon'],
             'exclude' => 'minutely,hourly,alerts',
             'units'   => 'metric',
-            'appid'   => $this->key,
         ];
 
         $raw = $this->oneCall($query);
@@ -61,7 +63,6 @@ class OpenWeatherService
             'lon'     => $coords['lon'],
             'exclude' => 'minutely,alerts',
             'units'   => 'metric',
-            'appid'   => $this->key,
         ];
 
         $raw = $this->oneCall($query);
@@ -108,29 +109,14 @@ class OpenWeatherService
     private function geocode(string $city): array
     {
         return Cache::remember("geo:$city", $this->ttl * 60, function () use ($city) {
-            $url  = $this->buildUrl(self::GEO_PATH);
-            $resp = Http::timeout(10)->get($url, [
+            $json = $this->get('geocode', self::GEO_PATH, [
                 'q'     => $city,
                 'limit' => 1,
-                'appid' => $this->key,
             ]);
-
-            Log::info('OWM GEO → ' . $resp->effectiveUri(), [
-                'status' => $resp->status(),
-                'city'   => $city,
-            ]);
-
-            if ($resp->failed()) {
-                Log::error('OWM GEO ERROR', ['body' => $resp->body()]);
-                throw new RuntimeException("Geocoding failed ({$resp->status()})");
-            }
-
-            $json = $resp->json();
-            Log::debug('OWM GEO body', $json);
 
             if (empty($json[0]['lat']) || empty($json[0]['lon'])) {
                 Cache::put("geo:$city", null, 60); // brief negative‑cache
-                throw new RuntimeException("Could not geocode city: $city");
+                throw new CityNotFoundException();
             }
 
             return ['lat' => $json[0]['lat'], 'lon' => $json[0]['lon']];
@@ -142,22 +128,39 @@ class OpenWeatherService
     {
         $cacheKey = 'onecall:' . md5(json_encode($query));
 
-        return Cache::remember($cacheKey, $this->ttl * 60, function () use ($query) {
-            $url  = $this->buildUrl(self::ONECALL_PATH);
-            $resp = Http::timeout(10)->get($url, $query);
+        return Cache::remember($cacheKey, $this->ttl * 60, fn () => $this->get('onecall', self::ONECALL_PATH, $query));
+    }
 
-            Log::info('OWM ONECALL → ' . $resp->effectiveUri(), ['status' => $resp->status()]);
+    /**
+     * Send one request to OpenWeather.
+     *
+     * The URL holds the API key, so never log the URL or a client exception,
+     * and never pass that exception on as `previous`.
+     */
+    private function get(string $endpoint, string $path, array $query): array
+    {
+        if (blank($this->key)) {
+            Log::error('OpenWeather key is not configured', ['endpoint' => $endpoint]);
+            throw new WeatherUnavailableException();
+        }
 
-            if ($resp->failed()) {
-                Log::error('OWM ONECALL ERROR', ['body' => $resp->body()]);
-                throw new RuntimeException("One‑Call request failed ({$resp->status()})");
-            }
+        try {
+            $resp = Http::timeout(10)->get($this->buildUrl($path), $query + ['appid' => $this->key]);
+        } catch (Throwable $e) {
+            Log::error('OpenWeather unreachable', ['endpoint' => $endpoint, 'exception' => $e::class]);
+            throw new WeatherUnavailableException();
+        }
 
-            $json = $resp->json();
-            Log::debug('OWM ONECALL body', $json);
+        $json = $resp->json();
 
-            return $json;   // DTO layer will do further shaping
-        });
+        if ($resp->failed() || ! is_array($json)) {
+            Log::error('OpenWeather error', ['endpoint' => $endpoint, 'status' => $resp->status()]);
+            throw new WeatherUpstreamException();
+        }
+
+        Log::info('OpenWeather request', ['endpoint' => $endpoint, 'status' => $resp->status()]);
+
+        return $json;
     }
 
     /** Build a fully‑qualified OpenWeather URL from a documented relative path. */
