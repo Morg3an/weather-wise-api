@@ -10,25 +10,24 @@ class CurrentWeatherResource extends JsonResource
      * Transform the resource into an array.
      *
      * @param  \Illuminate\Http\Request  $request
-     * @return array
+     * @return array<string, mixed>
      */
-    public function toArray($request)
+    public function toArray($request): array
     {
         return [
-            'data' => [
-                'city'  => $this->city,
-                'slice' => [
-                    'timestamp'   => $this->dt,
-                    'temp'        => $this->temp,
-                    'feelsLike'   => $this->feelsLike,
-                    'humidity'    => $this->humidity,
-                    'pressure'    => $this->pressure ?? null,
-                    'windSpeed'   => $this->windSpeed ?? null,
-                    'windDeg'     => $this->windDeg ?? null,
-                    'summary'     => ucfirst($this->description),
-                    'icon'        => $this->icon,
-                ]
-            ]
+            'city'           => $this->city,
+            'timezoneOffset' => $this->timezoneOffset,
+            'slice'          => [
+                'timestamp' => $this->timestamp,
+                'temp'      => $this->temp,
+                'feelsLike' => $this->feelsLike,
+                'humidity'  => $this->humidity,
+                'pressure'  => $this->pressure,
+                'windSpeed' => $this->windSpeed,
+                'windDeg'   => $this->windDeg,
+                'summary'   => $this->summary,
+                'icon'      => $this->icon,
+            ],
         ];
     }
 }

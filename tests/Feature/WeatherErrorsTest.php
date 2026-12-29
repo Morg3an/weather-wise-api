@@ -71,7 +71,7 @@ class WeatherErrorsTest extends TestCase
     {
         Http::fake([
             '*/geo/1.0/direct*' => Http::response([['name' => 'London', 'lat' => 51.51, 'lon' => -0.13]]),
-            '*/data/3.0/onecall*' => Http::response(['lat' => 51.51, 'current' => ['temp' => 20]]),
+            '*/data/3.0/onecall*' => Http::response(['lat' => 51.51, 'current' => ['temp' => 20], 'daily' => []]),
         ]);
 
         $this->get('/api/weather/current?city=London')->assertOk();

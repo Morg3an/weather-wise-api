@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use App\DTO\CurrentWeather;
+use App\DTO\DailyWeather;
 use App\Exceptions\CityNotFoundException;
 use App\Exceptions\WeatherUnavailableException;
 use App\Exceptions\WeatherUpstreamException;
@@ -18,8 +19,7 @@ class OpenWeatherService
     private const GEO_PATH      = 'geo/1.0/direct';
     private const ONECALL_PATH  = 'data/3.0/onecall';
 
-    /** Fallback when API omits `timezone_offset` (UTC) */
-    private const DEFAULT_TZ_OFFSET = 0;
+    private const FORECAST_DAYS = 5;
 
     private string $base;
     private ?string $key;
@@ -39,73 +39,79 @@ class OpenWeatherService
     /** Get *current* conditions for a city. */
     public function current(string $city): CurrentWeather
     {
-        $coords = $this->geocode($city);
+        $place = $this->geocode($city);
+        $raw   = $this->oneCall($place['lat'], $place['lon']);
 
-        $query = [
-            'lat'     => $coords['lat'],
-            'lon'     => $coords['lon'],
-            'exclude' => 'minutely,hourly,alerts',
-            'units'   => 'metric',
-        ];
-
-        $raw = $this->oneCall($query);
-
-        return $this->mapCurrent($city, $raw);
+        return $this->mapCurrent($place['name'], $raw);
     }
 
-    /** 8‑day forecast (array of `CurrentWeather` DTOs – one per day). */
+    /**
+     * Daily forecast, starting today.
+     *
+     * @return array{city: ?string, timezoneOffset: ?int, days: array<DailyWeather>}
+     */
     public function forecast(string $city): array
     {
-        $coords = $this->geocode($city);
+        $place = $this->geocode($city);
+        $raw   = $this->oneCall($place['lat'], $place['lon']);
 
-        $query = [
-            'lat'     => $coords['lat'],
-            'lon'     => $coords['lon'],
-            'exclude' => 'minutely,alerts',
-            'units'   => 'metric',
+        return [
+            'city'           => $place['name'],
+            'timezoneOffset' => $raw['timezone_offset'] ?? null,
+            'days'           => array_map($this->mapDay(...), array_slice($raw['daily'], 0, self::FORECAST_DAYS)),
         ];
-
-        $raw = $this->oneCall($query);
-
-        /* For each “daily” slice build a CurrentWeather‑shaped DTO so the
-           API surface to controllers stays consistent.                                    */
-        return collect($raw['daily'] ?? [])
-            ->map(fn ($day) => $this->mapCurrent($city, [
-                'timezone_offset' => $raw['timezone_offset'] ?? self::DEFAULT_TZ_OFFSET,
-                'current'         => $day,
-            ]))
-            ->all();
     }
 
     /* ====================================================================== */
     /*  PRIVATE MAPPERS                                                       */
     /* ====================================================================== */
 
-    private function mapCurrent(string $city, array $raw): CurrentWeather
+    private function mapCurrent(?string $city, array $raw): CurrentWeather
     {
-        // “current” slice when full One‑Call payload; otherwise `oneCall()` may
-        // already have scoped to current.
-        $c   = $raw['current'] ?? $raw;
-        $w   = Arr::first($c['weather'] ?? []) ?? ['description' => '', 'icon' => ''];
-        $tz  = (int) ($raw['timezone_offset'] ?? self::DEFAULT_TZ_OFFSET);
+        $c = $raw['current'];
 
         return new CurrentWeather(
-            city:         $city,
-            timezone:     $tz,
-            dt:           $c['dt']          ?? 0,
-            temp:        (float) ($c['temp']        ?? 0),
-            feelsLike:   (float) ($c['feels_like']  ?? 0),
-            humidity:    (int)   ($c['humidity']    ?? 0),
-            description:          $w['description'],
-            icon:                 $w['icon'],
+            ...$this->sharedFields($c),
+            city:           $city,
+            timezoneOffset: $raw['timezone_offset'] ?? null,
+            temp:           $c['temp'] ?? null,
+            feelsLike:      $c['feels_like'] ?? null,
         );
+    }
+
+    /** Daily `temp` and `feels_like` are objects, not numbers as in `current`. */
+    private function mapDay(array $day): DailyWeather
+    {
+        return new DailyWeather(
+            ...$this->sharedFields($day),
+            temp:      $day['temp']['day'] ?? null,
+            tempMin:   $day['temp']['min'] ?? null,
+            tempMax:   $day['temp']['max'] ?? null,
+            feelsLike: $day['feels_like']['day'] ?? null,
+        );
+    }
+
+    /** Fields that `current` and `daily` hold in the same form. */
+    private function sharedFields(array $slice): array
+    {
+        $weather = Arr::first($slice['weather'] ?? []);
+
+        return [
+            'timestamp' => $slice['dt'] ?? null,
+            'humidity'  => $slice['humidity'] ?? null,
+            'pressure'  => $slice['pressure'] ?? null,
+            'windSpeed' => isset($slice['wind_speed']) ? round($slice['wind_speed'] * 3.6, 1) : null, // m/s to km/h
+            'windDeg'   => $slice['wind_deg'] ?? null,
+            'summary'   => isset($weather['description']) ? ucfirst($weather['description']) : null,
+            'icon'      => $weather['icon'] ?? null,
+        ];
     }
 
     /* ====================================================================== */
     /*  INTERNAL HELPERS                                                      */
     /* ====================================================================== */
 
-    /** Resolve “City, Country” → latitude / longitude using OWM geo API. */
+    /** Resolve a city to its name, latitude and longitude using the OWM geo API. */
     private function geocode(string $city): array
     {
         return Cache::remember("geo:$city", $this->ttl * 60, function () use ($city) {
@@ -115,20 +121,33 @@ class OpenWeatherService
             ]);
 
             if (empty($json[0]['lat']) || empty($json[0]['lon'])) {
-                Cache::put("geo:$city", null, 60); // brief negative‑cache
+                Cache::put("geo:$city", null, 60); // brief negative-cache
                 throw new CityNotFoundException();
             }
 
-            return ['lat' => $json[0]['lat'], 'lon' => $json[0]['lon']];
+            return ['name' => $json[0]['name'] ?? null, 'lat' => $json[0]['lat'], 'lon' => $json[0]['lon']];
         });
     }
 
-    /** Raw One‑Call 3.0 request (with caching & logging). */
-    private function oneCall(array $query): array
+    /** Raw One Call 3.0 payload. Both endpoints share it, so a page load makes one request. */
+    private function oneCall(float $lat, float $lon): array
     {
-        $cacheKey = 'onecall:' . md5(json_encode($query));
+        return Cache::remember("onecall:$lat,$lon", $this->ttl * 60, function () use ($lat, $lon) {
+            $raw = $this->get('onecall', self::ONECALL_PATH, [
+                'lat'     => $lat,
+                'lon'     => $lon,
+                'exclude' => 'minutely,hourly,alerts',
+                'units'   => 'metric',
+            ]);
 
-        return Cache::remember($cacheKey, $this->ttl * 60, fn () => $this->get('onecall', self::ONECALL_PATH, $query));
+            // Throwing here keeps an unusable payload out of the cache.
+            if (! is_array($raw['current'] ?? null) || ! is_array($raw['daily'] ?? null)) {
+                Log::error('OpenWeather payload has no weather', ['endpoint' => 'onecall']);
+                throw new WeatherUpstreamException();
+            }
+
+            return $raw;
+        });
     }
 
     /**
