@@ -33,7 +33,7 @@ class OpenWeatherService
 
     public function __construct()
     {
-        $this->base = rtrim(config('services.openweather.base', 'https://api.openweathermap.org'), '/');
+        $this->base = rtrim(config('services.openweather.base'), '/');
         $this->key = config('services.openweather.key');
         $this->ttl = max(1, (int) (config('services.openweather.ttl') ?: 10)); // a blank setting must not turn the cache off
     }
@@ -74,7 +74,23 @@ class OpenWeatherService
     /** @return array{name: ?string, lat: float, lon: float} */
     public function placeByCity(string $city): array
     {
-        return $this->geocode($city);
+        $key = 'geo:'.hash('sha256', Str::lower(trim($city)));
+        $found = Cache::get($key);
+
+        if ($found === null) {
+            $json = $this->get('geocode', self::GEO_PATH, [
+                'q' => $city,
+                'limit' => 1,
+            ]);
+
+            $found = isset($json[0]['lat'], $json[0]['lon']) // not empty(): 0 is a valid coordinate
+                ? $this->parse('geocode', fn () => $this->place($json[0]['name'] ?? null, $json[0]['lat'], $json[0]['lon']))
+                : false; // not null: the cache reads null as "nothing stored"
+
+            Cache::put($key, $found, $found ? $this->ttl * 60 : 60);
+        }
+
+        return $found ?: throw new CityNotFoundException;
     }
 
     /**
@@ -165,28 +181,6 @@ class OpenWeatherService
         }
     }
 
-    /** Resolve a city to its name, latitude and longitude using the OWM geo API. */
-    private function geocode(string $city): array
-    {
-        $key = 'geo:'.hash('sha256', Str::lower(trim($city)));
-        $found = Cache::get($key);
-
-        if ($found === null) {
-            $json = $this->get('geocode', self::GEO_PATH, [
-                'q' => $city,
-                'limit' => 1,
-            ]);
-
-            $found = isset($json[0]['lat'], $json[0]['lon']) // not empty(): 0 is a valid coordinate
-                ? $this->parse('geocode', fn () => $this->place($json[0]['name'] ?? null, $json[0]['lat'], $json[0]['lon']))
-                : false; // not null: the cache reads null as "nothing stored"
-
-            Cache::put($key, $found, $found ? $this->ttl * 60 : 60);
-        }
-
-        return $found ?: throw new CityNotFoundException;
-    }
-
     /** Places near a coordinate, nearest first. An empty list is a valid, cached answer. */
     private function reverseGeocode(float $lat, float $lon): array
     {
@@ -231,7 +225,7 @@ class OpenWeatherService
         }
 
         try {
-            $resp = Http::connectTimeout(2)->timeout(5)->get($this->buildUrl($path), $query + ['appid' => $this->key]);
+            $resp = Http::connectTimeout(2)->timeout(5)->get("{$this->base}/{$path}", $query + ['appid' => $this->key]);
         } catch (Throwable $e) {
             Log::error('OpenWeather unreachable', ['endpoint' => $endpoint, 'exception' => $e::class]);
             throw new WeatherUnavailableException;
@@ -247,11 +241,5 @@ class OpenWeatherService
         Log::info('OpenWeather request', ['endpoint' => $endpoint, 'status' => $resp->status()]);
 
         return $json;
-    }
-
-    /** Build a fully‑qualified OpenWeather URL from a documented relative path. */
-    private function buildUrl(string $relativePath): string
-    {
-        return "{$this->base}/{$relativePath}";
     }
 }
