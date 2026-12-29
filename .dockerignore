@@ -1,0 +1,17 @@
+# Keep secrets and local files out of the image
+.env*
+.git
+.github
+.claude
+.agents
+skills-lock.json
+vendor
+node_modules
+tests
+database/*.sqlite*
+bootstrap/cache/*.php
+storage/logs/*.log
+storage/framework/cache/data/*
+storage/framework/sessions/*
+storage/framework/views/*
+!**/.gitignore

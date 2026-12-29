@@ -131,10 +131,12 @@ style check.
 
 ## Going live
 
-- Set `APP_ENV=production` and `APP_DEBUG=false`. Debug mode shows server
-  details to visitors.
-- Set `APP_KEY`, `OPENWEATHER_KEY`, `FRONTEND_URL`, `CACHE_STORE=file` and
-  `LOG_CHANNEL=stderr`.
+- The `Dockerfile` runs the app with Apache on port 10000, or on `PORT` if it is
+  set. It turns debug mode off, logs to `stderr` and contains no keys.
+- Without Docker, set `APP_ENV=production` and `APP_DEBUG=false`. Debug mode
+  shows server details to visitors.
+- Set `APP_KEY` (from `php artisan key:generate --show`), `OPENWEATHER_KEY` and
+  `FRONTEND_URL` in the host's settings, never in the repo.
 - Behind a proxy, set `trustProxies` in `bootstrap/app.php` to the proxy's
   addresses. Without it, all visitors share one rate limit. Do not use `*`.
 - Use `/up` as the host's health check. It shows only that the app runs, so
