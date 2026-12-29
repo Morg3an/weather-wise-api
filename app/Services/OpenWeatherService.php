@@ -225,7 +225,7 @@ class OpenWeatherService
         }
 
         try {
-            $resp = Http::connectTimeout(2)->timeout(5)->get("{$this->base}/{$path}", $query + ['appid' => $this->key]);
+            $resp = Http::timeout(5)->get("{$this->base}/{$path}", $query + ['appid' => $this->key]);
         } catch (Throwable $e) {
             Log::error('OpenWeather unreachable', ['endpoint' => $endpoint, 'exception' => $e::class]);
             throw new WeatherUnavailableException;

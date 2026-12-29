@@ -118,7 +118,7 @@ Every error has a `message`. A 422 also has `errors`, listed by field.
 - Browsers may call the API only from `FRONTEND_URL`, and only with `GET`.
 - Coordinates are rounded to two decimals (about 1 km) before they are sent to
   OpenWeather.
-- Requests to OpenWeather stop after 2 seconds connecting or 5 seconds in total.
+- Requests to OpenWeather stop after 5 seconds, connecting included.
 
 ## Tests
 

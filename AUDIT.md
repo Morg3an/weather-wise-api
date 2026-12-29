@@ -175,10 +175,11 @@ or check covers it. Test names refer to files in `tests/Feature`.
   two calls.
 - **Impact:** during a provider slowdown, waiting requests could use up the
   server's workers. This comes from reading the code. It was not load tested.
-- **Fix:** a call stops after 2 seconds connecting or 5 seconds in total.
-  (`6ea32703`)
+- **Fix:** a call stops after 5 seconds in total. (`6ea32703`) A first version
+  also stopped after 2 seconds connecting. Normal connections sometimes take
+  longer than that, so visitors got a 503, and that limit was removed.
 - **Proved by:** `WeatherErrorsTest`: `test_slow_provider_is_given_up_on_quickly`,
-  which checks that these limits are set.
+  which checks the limit and that connecting is not cut off sooner.
 
 ### 13. Tests did not run on `main` and covered no weather code
 

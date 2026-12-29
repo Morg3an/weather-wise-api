@@ -143,7 +143,9 @@ class WeatherErrorsTest extends TestCase
 
         $this->get('/api/weather/current?city=London');
 
-        $this->assertSame([2, 5], $limits);
+        [$connect, $total] = $limits;
+        $this->assertSame(5, $total);
+        $this->assertGreaterThanOrEqual($total, $connect, 'Connecting can take over 2 seconds, so only the total may cut it off.');
     }
 
     #[TestWith([null])]
