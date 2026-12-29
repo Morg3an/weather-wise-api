@@ -1,6 +1,15 @@
 # Audit, December 2026
 
-<!-- Morgan writes this -->
+WeatherWise checks and displays the current weather and a five-day forecast, using
+data from OpenWeather. I first built it in May 2025. This repo is its API, and the
+website is [weather-wise](https://github.com/Morg3an/weather-wise).
+
+I came back to it because it was incomplete, and that had been bugging me for a
+long while. What surprised me most was that the repo still existed.
+
+I had also planned AI activity suggestions based on the weather. I have archived
+that idea, so the project can stand on its own as an app and an API. The work went
+into correct data, rate limits and security instead.
 
 Each entry says what was wrong, what it caused, how it was fixed, and which test
 or check covers it. Test names refer to files in `tests/Feature`.
