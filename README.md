@@ -1,28 +1,14 @@
-# WeatherWise API 🚀
+# WeatherWise API
 
-This is the **Laravel API backend** powering the WeatherWise frontend. It serves weather data from the OpenWeatherMap API and formats it for seamless frontend consumption.
+A small Laravel API that returns current weather and a five-day forecast from
+[OpenWeather](https://openweathermap.org/api/one-call-3) as clean JSON. It is
+the backend of [weather-wise](https://github.com/Morg3an/weather-wise), and it
+keeps the OpenWeather key out of the browser.
 
----
+## Setup
 
-## ✨ Features
-
-* 🌤️ Current weather data endpoint
-* 📈 5-day forecast endpoint
-* 🧠 (Coming soon) Gemini AI integration for activity suggestions
-* 📊 Clean, structured JSON responses formatted for the WeatherWise frontend
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-* PHP 8.2+
-* Composer
-* Laravel 11+
-* OpenWeatherMap API key
-
-### 📦 Installation
+You need PHP 8.3 or newer, [Composer](https://getcomposer.org) and an
+OpenWeather key with the One Call API 3.0 plan. There is no database to set up.
 
 ```bash
 git clone https://github.com/Morg3an/weather-wise-api.git
@@ -32,47 +18,134 @@ cp .env.example .env
 php artisan key:generate
 ```
 
-### 🚫 Configure .env
-
-Update your `.env` with:
+Put your key in `.env`:
 
 ```env
-OPENWEATHERMAP_API_KEY=your_openweathermap_api_key
-FRONTEND_URL=http://localhost:3000  # CORS
+OPENWEATHER_KEY=your_key
 ```
 
-### 🔧 Run the Server
+Start the server and try it:
 
 ```bash
 php artisan serve
+curl "http://localhost:8000/api/weather/current?city=London"
 ```
 
-Your API will be available at [http://localhost:8000](http://localhost:8000).
+| Setting | Meaning | Value in `.env.example` |
+|---|---|---|
+| `OPENWEATHER_KEY` | Your OpenWeather key | empty |
+| `OPENWEATHER_TTL` | Minutes to keep weather and city lookups | `10` |
+| `FRONTEND_URL` | The only website that may call the API from a browser | `http://localhost:9002` |
+| `CACHE_STORE` | Where lookups and rate limits are kept | `file` |
 
----
+## Endpoints
 
-## 🔄 Stay Tuned
+Both accept either `city` (up to 100 characters), or both `lat` and `lon`.
 
-Upcoming improvements:
+### `GET /api/weather/current?city=London`
 
-* Gemini-powered activity suggestion endpoint
-* Rate limiting
-* Unit tests and API documentation
+```json
+{
+  "data": {
+    "city": "London",
+    "timezoneOffset": 0,
+    "slice": {
+      "timestamp": 1798523643,
+      "temp": 22.4,
+      "feelsLike": 22.0,
+      "humidity": 63,
+      "pressure": 1015,
+      "windSpeed": 18.7,
+      "windDeg": 90,
+      "summary": "Moderate rain",
+      "icon": "10d"
+    }
+  }
+}
+```
 
----
+### `GET /api/weather/forecast?lat=51.51&lon=-0.13`
 
-## 🤝 Collaboration
+`slices` holds five days, starting today. One is shown here.
 
-Contributions are welcome!
+```json
+{
+  "data": {
+    "city": "London",
+    "timezoneOffset": 0,
+    "slices": [
+      {
+        "timestamp": 1798523643,
+        "temp": 24.5,
+        "tempMin": 14.0,
+        "tempMax": 26.0,
+        "feelsLike": 24.0,
+        "humidity": 60,
+        "pressure": 1015,
+        "windSpeed": 18.0,
+        "windDeg": 90,
+        "summary": "Moderate rain",
+        "icon": "10d"
+      }
+    ]
+  }
+}
+```
 
-1. Fork this repository
-2. Create your feature branch (`git checkout -b feature/your-feature`)
-3. Commit your changes
-4. Push to the branch
-5. Create a new pull request
+Temperatures are in °C, wind is in km/h, pressure is in hPa, and
+`timezoneOffset` is in seconds from UTC. A value OpenWeather did not send is
+`null`.
 
----
+### Errors
 
-## ⚖️ License
+Every error has a `message`. A 422 also has `errors`, listed by field.
 
-This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) file for details.
+| Status | Meaning |
+|---|---|
+| 404 | City not found |
+| 422 | Missing or invalid `city`, `lat` or `lon` |
+| 429 | More than 30 requests in a minute |
+| 502 | OpenWeather returned an error or unusable data |
+| 503 | OpenWeather could not be reached, or no key is set |
+
+## Security
+
+- The OpenWeather key stays on the server. Tests check that it does not appear
+  in responses or logs when OpenWeather fails.
+- Input is checked before anything is sent to OpenWeather.
+- Each IP address gets 30 requests a minute across both endpoints.
+- Browsers may call the API only from `FRONTEND_URL`, and only with `GET`.
+- Coordinates are rounded to two decimals (about 1 km) before they are sent to
+  OpenWeather.
+- Requests to OpenWeather stop after 2 seconds connecting or 5 seconds in total.
+
+## Tests
+
+```bash
+php artisan test
+```
+
+The tests use fake OpenWeather responses, so they need no key and no network.
+GitHub Actions runs them on PHP 8.3 and 8.4, with `composer audit` and a code
+style check.
+
+## Going live
+
+- Set `APP_ENV=production` and `APP_DEBUG=false`. Debug mode shows server
+  details to visitors.
+- Set `APP_KEY`, `OPENWEATHER_KEY`, `FRONTEND_URL`, `CACHE_STORE=file` and
+  `LOG_CHANNEL=stderr`.
+- Behind a proxy, set `trustProxies` in `bootstrap/app.php` to the proxy's
+  addresses. Without it, all visitors share one rate limit. Do not use `*`.
+- Use `/up` as the host's health check. It shows only that the app runs, so
+  also monitor `/api/weather/current?city=London`.
+- Set a daily call limit in your OpenWeather account. The rate limit is per
+  visitor and does not cap total use.
+
+## Roadmap
+
+- TODO: AI activity suggestions (planned in 2025, never finished, removed in the 2026 audit).
+
+## License
+
+[MIT](LICENSE)
