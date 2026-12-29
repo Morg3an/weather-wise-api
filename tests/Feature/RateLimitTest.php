@@ -85,6 +85,34 @@ class RateLimitTest extends TestCase
         $this->currentFrom('::ffff:203.0.113.2')->assertOk();
     }
 
+    public function test_visitors_behind_render_are_counted_separately(): void
+    {
+        // Cloudflare's and Render's addresses change between requests. The visitor's does not.
+        foreach (range(1, 30) as $i) {
+            $this->currentThroughRender("203.0.113.1, 172.71.147.$i, 10.29.0.$i")->assertOk();
+        }
+
+        $this->currentThroughRender('203.0.113.1, 172.71.147.99, 10.29.0.99')->assertStatus(429);
+        $this->currentThroughRender('203.0.113.2, 172.71.147.99, 10.29.0.99')->assertOk();
+    }
+
+    public function test_made_up_address_does_not_get_around_the_limit_on_render(): void
+    {
+        // This visitor's own address is on Cloudflare's published list. Trusting that whole
+        // list would let them pick a new address for every request.
+        foreach (range(1, 30) as $i) {
+            $this->currentThroughRender("198.51.100.$i, 2a06:98c0::1, 172.71.147.74, 10.29.0.1")->assertOk();
+        }
+
+        $this->currentThroughRender('198.51.100.31, 2a06:98c0::1, 172.71.147.74, 10.29.0.1')->assertStatus(429);
+    }
+
+    private function currentThroughRender(string $forwardedFor): TestResponse
+    {
+        return $this->withServerVariables(['REMOTE_ADDR' => '::1'])
+            ->get('/api/weather/current?city=London', ['X-Forwarded-For' => $forwardedFor]);
+    }
+
     private function currentFrom(string $ip): TestResponse
     {
         return $this->withServerVariables(['REMOTE_ADDR' => $ip])->get('/api/weather/current?city=London');

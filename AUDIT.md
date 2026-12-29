@@ -94,11 +94,15 @@ or check covers it. Test names refer to files in `tests/Feature`.
   for everyone.
 - **Fix:** each IP address gets 30 requests a minute (`6484ab63`) and 300 a day
   (`39dcb6ad`) across both endpoints. An IPv6 `/64` block counts as one address,
-  because one home connection can use all of it.
+  because one home connection can use all of it. The live server logs showed that
+  requests arrive through Cloudflare and Render, so the visitor's address is now
+  read from the entry before Cloudflare's. Until then, visitors could share a limit.
 - **Proved by:** `RateLimitTest`: `test_31st_request_in_a_minute_is_a_429`, which
   also sends a forged `X-Forwarded-For` header,
-  `test_301st_request_in_a_day_is_a_429` and
-  `test_one_ipv6_network_is_one_visitor`.
+  `test_301st_request_in_a_day_is_a_429`,
+  `test_one_ipv6_network_is_one_visitor`,
+  `test_visitors_behind_render_are_counted_separately` and
+  `test_made_up_address_does_not_get_around_the_limit_on_render`.
 
 ### 6. A visitor's location was ignored
 
@@ -225,8 +229,8 @@ or check covers it. Test names refer to files in `tests/Feature`.
 
 - **Old credentials are still in the git history.** They are revoked, so the
   history was not rewritten.
-- **The trusted proxy is not set yet.** It depends on the host. Behind a proxy,
-  all visitors share the same rate limits until it is set.
+- **Finding the visitor's address depends on the host.** The rate limits expect
+  Render with Cloudflare in front. Another host needs its own setting.
 - **The rate limits are per address.** Someone with several addresses can still
   use up the daily quota. The limits can also let a few extra requests through
   when many arrive at the same moment.

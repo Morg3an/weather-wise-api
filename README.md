@@ -139,8 +139,10 @@ style check.
   shows server details to visitors.
 - Set `APP_KEY` (from `php artisan key:generate --show`), `OPENWEATHER_API_KEY` and
   `FRONTEND_URL` in the host's settings, never in the repo.
-- Behind a proxy, set `trustProxies` in `bootstrap/app.php` to the proxy's
-  addresses. Without it, all visitors share the same rate limits. Do not use `*`.
+- The rate limits are set up for Render, which puts Cloudflare and its own network
+  in front of the app. On another host, change `trustProxies` in `bootstrap/app.php`
+  and the visitor's address in `app/Providers/AppServiceProvider.php`. Otherwise
+  visitors may share one limit, or get around it. Do not trust `*`.
 - Use `/up` as the host's health check. It shows only that the app runs, so
   also monitor `/api/weather/current?city=London`. Check it every 10 minutes or
   less often, because checks count towards the 300 a day.
