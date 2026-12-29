@@ -9,7 +9,6 @@ skills-lock.json
 vendor
 node_modules
 tests
-database/*.sqlite*
 bootstrap/cache/*.php
 storage/logs/*.log
 storage/framework/cache/data/*
