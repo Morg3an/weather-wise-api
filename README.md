@@ -104,7 +104,7 @@ Every error has a `message`. A 422 also has `errors`, listed by field.
 |---|---|
 | 404 | City not found |
 | 422 | Missing or invalid `city`, `lat` or `lon` |
-| 429 | More than 30 requests in a minute |
+| 429 | More than 30 requests in a minute, or 300 in a day |
 | 502 | OpenWeather returned an error or unusable data |
 | 503 | OpenWeather could not be reached, or no key is set |
 
@@ -113,7 +113,7 @@ Every error has a `message`. A 422 also has `errors`, listed by field.
 - The OpenWeather key stays on the server. Tests check that it does not appear
   in responses or logs when OpenWeather fails.
 - Input is checked before anything is sent to OpenWeather.
-- Each IP address gets 30 requests a minute across both endpoints.
+- Each IP address gets 30 requests a minute and 300 a day across both endpoints.
 - Browsers may call the API only from `FRONTEND_URL`, and only with `GET`.
 - Coordinates are rounded to two decimals (about 1 km) before they are sent to
   OpenWeather.
@@ -138,11 +138,12 @@ style check.
 - Set `APP_KEY` (from `php artisan key:generate --show`), `OPENWEATHER_KEY` and
   `FRONTEND_URL` in the host's settings, never in the repo.
 - Behind a proxy, set `trustProxies` in `bootstrap/app.php` to the proxy's
-  addresses. Without it, all visitors share one rate limit. Do not use `*`.
+  addresses. Without it, all visitors share the same rate limits. Do not use `*`.
 - Use `/up` as the host's health check. It shows only that the app runs, so
-  also monitor `/api/weather/current?city=London`.
-- Set a daily call limit in your OpenWeather account. The rate limit is per
-  visitor and does not cap total use.
+  also monitor `/api/weather/current?city=London`. Check it every 10 minutes or
+  less often, because checks count towards the 300 a day.
+- Set a daily call limit in your OpenWeather account. The rate limits are
+  per visitor and do not cap total use.
 
 ## Roadmap
 

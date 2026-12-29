@@ -22,6 +22,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        RateLimiter::for('weather', fn (Request $request) => Limit::perMinute(30)->by($request->ip()));
+        RateLimiter::for('weather', fn (Request $request) => [
+            Limit::perMinute(30)->by($request->ip()),
+            // Without this, one visitor could use up the daily OpenWeather quota.
+            Limit::perDay(300)->by('day:'.$request->ip()),
+        ]);
     }
 }
