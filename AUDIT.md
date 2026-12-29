@@ -84,10 +84,12 @@ or check covers it. Test names refer to files in `tests/Feature`.
 - **Impact:** one visitor could use up the daily quota, and then weather fails
   for everyone.
 - **Fix:** each IP address gets 30 requests a minute (`6484ab63`) and 300 a day
-  (`39dcb6ad`) across both endpoints.
+  (`39dcb6ad`) across both endpoints. An IPv6 `/64` block counts as one address,
+  because one home connection can use all of it.
 - **Proved by:** `RateLimitTest`: `test_31st_request_in_a_minute_is_a_429`, which
-  also sends a forged `X-Forwarded-For` header, and
-  `test_301st_request_in_a_day_is_a_429`.
+  also sends a forged `X-Forwarded-For` header,
+  `test_301st_request_in_a_day_is_a_429` and
+  `test_one_ipv6_network_is_one_visitor`.
 
 ### 6. A visitor's location was ignored
 
@@ -178,7 +180,7 @@ or check covers it. Test names refer to files in `tests/Feature`.
 - **Fix:** tests run on every push to `main` and every pull request, on PHP 8.3
   and 8.4, with a package audit and a style check. The stock workflows are gone.
   (`98f4e88e`, `6a3197a6`)
-- **Checked by:** the workflow runs on GitHub. The suite now has 63 tests, and
+- **Checked by:** the workflow runs on GitHub. The suite now has 65 tests, and
   none of them uses the network.
 
 ### 14. The cache made more OpenWeather calls than needed

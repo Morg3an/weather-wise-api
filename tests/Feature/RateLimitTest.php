@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class RateLimitTest extends TestCase
@@ -61,5 +62,31 @@ class RateLimitTest extends TestCase
         $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->get('/api/weather/current?city=London')
             ->assertOk();
+    }
+
+    public function test_one_ipv6_network_is_one_visitor(): void
+    {
+        // One home connection can use every address in its /64 block.
+        foreach (range(1, 30) as $i) {
+            $this->currentFrom("2001:db8:1:1::$i")->assertOk();
+        }
+
+        $this->currentFrom('2001:db8:1:1:ffff::1')->assertStatus(429);
+        $this->currentFrom('2001:db8:1:2::1')->assertOk();
+    }
+
+    public function test_ipv4_addresses_written_as_ipv6_stay_separate(): void
+    {
+        foreach (range(1, 30) as $i) {
+            $this->currentFrom('::ffff:203.0.113.1')->assertOk();
+        }
+
+        $this->currentFrom('::ffff:203.0.113.1')->assertStatus(429);
+        $this->currentFrom('::ffff:203.0.113.2')->assertOk();
+    }
+
+    private function currentFrom(string $ip): TestResponse
+    {
+        return $this->withServerVariables(['REMOTE_ADDR' => $ip])->get('/api/weather/current?city=London');
     }
 }

@@ -114,6 +114,7 @@ Every error has a `message`. A 422 also has `errors`, listed by field.
   in responses or logs when OpenWeather fails.
 - Input is checked before anything is sent to OpenWeather.
 - Each IP address gets 30 requests a minute and 300 a day across both endpoints.
+  An IPv6 `/64` block, the usual size for one home, counts as one address.
 - Browsers may call the API only from `FRONTEND_URL`, and only with `GET`.
 - Coordinates are rounded to two decimals (about 1 km) before they are sent to
   OpenWeather.
