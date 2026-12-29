@@ -2,46 +2,50 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 use App\DTO\CurrentWeather;
 use App\DTO\DailyWeather;
 use App\Exceptions\CityNotFoundException;
 use App\Exceptions\WeatherUnavailableException;
 use App\Exceptions\WeatherUpstreamException;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
 
 class OpenWeatherService
 {
     /* --------------------  OpenWeather relative paths  -------------------- */
-    private const GEO_PATH      = 'geo/1.0/direct';
-    private const REVERSE_PATH  = 'geo/1.0/reverse';
-    private const ONECALL_PATH  = 'data/3.0/onecall';
+    private const GEO_PATH = 'geo/1.0/direct';
+
+    private const REVERSE_PATH = 'geo/1.0/reverse';
+
+    private const ONECALL_PATH = 'data/3.0/onecall';
 
     private const FORECAST_DAYS = 5;
 
     private string $base;
+
     private ?string $key;
-    private int    $ttl;   // cache lifetime (minutes)
+
+    private int $ttl;   // cache lifetime (minutes)
 
     public function __construct()
     {
         $this->base = rtrim(config('services.openweather.base', 'https://api.openweathermap.org'), '/');
-        $this->key  = config('services.openweather.key');
-        $this->ttl  = (int) config('services.openweather.ttl', 10);
+        $this->key = config('services.openweather.key');
+        $this->ttl = (int) config('services.openweather.ttl', 10);
     }
 
     /* ====================================================================== */
-    /*  PUBLIC API                                                            */
+    /*  PUBLIC API */
     /* ====================================================================== */
 
     /**
      * Get *current* conditions for a place from `placeByCity()` or `placeByCoordinates()`.
      *
-     * @param array{name: ?string, lat: float, lon: float} $place
+     * @param  array{name: ?string, lat: float, lon: float}  $place
      */
     public function current(array $place): CurrentWeather
     {
@@ -53,7 +57,7 @@ class OpenWeatherService
     /**
      * Daily forecast, starting today.
      *
-     * @param array{name: ?string, lat: float, lon: float} $place
+     * @param  array{name: ?string, lat: float, lon: float}  $place
      * @return array{city: ?string, timezoneOffset: ?int, days: array<DailyWeather>}
      */
     public function forecast(array $place): array
@@ -61,9 +65,9 @@ class OpenWeatherService
         $raw = $this->oneCall($place['lat'], $place['lon']);
 
         return [
-            'city'           => $place['name'],
+            'city' => $place['name'],
             'timezoneOffset' => $raw['timezone_offset'] ?? null,
-            'days'           => array_map($this->mapDay(...), array_slice($raw['daily'], 0, self::FORECAST_DAYS)),
+            'days' => array_map($this->mapDay(...), array_slice($raw['daily'], 0, self::FORECAST_DAYS)),
         ];
     }
 
@@ -94,7 +98,7 @@ class OpenWeatherService
     }
 
     /* ====================================================================== */
-    /*  PRIVATE MAPPERS                                                       */
+    /*  PRIVATE MAPPERS */
     /* ====================================================================== */
 
     private function mapCurrent(?string $city, array $raw): CurrentWeather
@@ -103,10 +107,10 @@ class OpenWeatherService
 
         return new CurrentWeather(
             ...$this->sharedFields($c),
-            city:           $city,
+            city: $city,
             timezoneOffset: $raw['timezone_offset'] ?? null,
-            temp:           $c['temp'] ?? null,
-            feelsLike:      $c['feels_like'] ?? null,
+            temp: $c['temp'] ?? null,
+            feelsLike: $c['feels_like'] ?? null,
         );
     }
 
@@ -115,9 +119,9 @@ class OpenWeatherService
     {
         return new DailyWeather(
             ...$this->sharedFields($day),
-            temp:      $day['temp']['day'] ?? null,
-            tempMin:   $day['temp']['min'] ?? null,
-            tempMax:   $day['temp']['max'] ?? null,
+            temp: $day['temp']['day'] ?? null,
+            tempMin: $day['temp']['min'] ?? null,
+            tempMax: $day['temp']['max'] ?? null,
             feelsLike: $day['feels_like']['day'] ?? null,
         );
     }
@@ -129,17 +133,17 @@ class OpenWeatherService
 
         return [
             'timestamp' => $slice['dt'] ?? null,
-            'humidity'  => $slice['humidity'] ?? null,
-            'pressure'  => $slice['pressure'] ?? null,
+            'humidity' => $slice['humidity'] ?? null,
+            'pressure' => $slice['pressure'] ?? null,
             'windSpeed' => isset($slice['wind_speed']) ? round($slice['wind_speed'] * 3.6, 1) : null, // m/s to km/h
-            'windDeg'   => $slice['wind_deg'] ?? null,
-            'summary'   => isset($weather['description']) ? ucfirst($weather['description']) : null,
-            'icon'      => $weather['icon'] ?? null,
+            'windDeg' => $slice['wind_deg'] ?? null,
+            'summary' => isset($weather['description']) ? ucfirst($weather['description']) : null,
+            'icon' => $weather['icon'] ?? null,
         ];
     }
 
     /* ====================================================================== */
-    /*  INTERNAL HELPERS                                                      */
+    /*  INTERNAL HELPERS */
     /* ====================================================================== */
 
     /** Two decimals (about 1 km) let nearby visitors share a cache entry, and OpenWeather never gets an exact location. */
@@ -151,12 +155,12 @@ class OpenWeatherService
     /** Resolve a city to its name, latitude and longitude using the OWM geo API. */
     private function geocode(string $city): array
     {
-        $key   = 'geo:'.hash('sha256', Str::lower(trim($city)));
+        $key = 'geo:'.hash('sha256', Str::lower(trim($city)));
         $found = Cache::get($key);
 
         if ($found === null) {
             $json = $this->get('geocode', self::GEO_PATH, [
-                'q'     => $city,
+                'q' => $city,
                 'limit' => 1,
             ]);
 
@@ -167,15 +171,15 @@ class OpenWeatherService
             Cache::put($key, $found, $found ? $this->ttl * 60 : 60);
         }
 
-        return $found ?: throw new CityNotFoundException();
+        return $found ?: throw new CityNotFoundException;
     }
 
     /** Places near a coordinate, nearest first. An empty list is a valid, cached answer. */
     private function reverseGeocode(float $lat, float $lon): array
     {
         return Cache::remember("reverse:$lat,$lon", $this->ttl * 60, fn () => $this->get('reverse', self::REVERSE_PATH, [
-            'lat'   => $lat,
-            'lon'   => $lon,
+            'lat' => $lat,
+            'lon' => $lon,
             'limit' => 1,
         ]));
     }
@@ -185,10 +189,10 @@ class OpenWeatherService
     {
         return Cache::remember("onecall:$lat,$lon", $this->ttl * 60, function () use ($lat, $lon) {
             $raw = $this->get('onecall', self::ONECALL_PATH, [
-                'lat'     => $lat,
-                'lon'     => $lon,
+                'lat' => $lat,
+                'lon' => $lon,
                 'exclude' => 'minutely,hourly,alerts',
-                'units'   => 'metric',
+                'units' => 'metric',
             ]);
 
             // Throwing here keeps an unusable payload out of the cache.
@@ -196,7 +200,7 @@ class OpenWeatherService
                 || ! is_array($raw['daily'] ?? null)
                 || ! Arr::every($raw['daily'], fn ($day) => is_array($day))) {
                 Log::error('OpenWeather payload has no weather', ['endpoint' => 'onecall']);
-                throw new WeatherUpstreamException();
+                throw new WeatherUpstreamException;
             }
 
             return $raw;
@@ -213,21 +217,21 @@ class OpenWeatherService
     {
         if (blank($this->key)) {
             Log::error('OpenWeather key is not configured', ['endpoint' => $endpoint]);
-            throw new WeatherUnavailableException();
+            throw new WeatherUnavailableException;
         }
 
         try {
             $resp = Http::connectTimeout(2)->timeout(5)->get($this->buildUrl($path), $query + ['appid' => $this->key]);
         } catch (Throwable $e) {
             Log::error('OpenWeather unreachable', ['endpoint' => $endpoint, 'exception' => $e::class]);
-            throw new WeatherUnavailableException();
+            throw new WeatherUnavailableException;
         }
 
         $json = $resp->json();
 
         if ($resp->failed() || ! is_array($json)) {
             Log::error('OpenWeather error', ['endpoint' => $endpoint, 'status' => $resp->status()]);
-            throw new WeatherUpstreamException();
+            throw new WeatherUpstreamException;
         }
 
         Log::info('OpenWeather request', ['endpoint' => $endpoint, 'status' => $resp->status()]);

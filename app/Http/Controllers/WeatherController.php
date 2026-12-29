@@ -2,11 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Controller;
 use App\Http\Requests\WeatherRequest;
-use App\Services\OpenWeatherService;
 use App\Http\Resources\CurrentWeatherResource;
 use App\Http\Resources\ForecastResource;
+use App\Services\OpenWeatherService;
 
 class WeatherController extends Controller
 {
