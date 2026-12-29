@@ -14,11 +14,18 @@ class WeatherController extends Controller
 
     public function current(Request $r)
     {
-        return new CurrentWeatherResource($this->owm->current($r->query('city', 'Nairobi')));
+        return new CurrentWeatherResource($this->owm->current($this->place($r)));
     }
 
     public function forecast(Request $r)
     {
-        return new ForecastResource($this->owm->forecast($r->query('city', 'Nairobi')));
+        return new ForecastResource($this->owm->forecast($this->place($r)));
+    }
+
+    private function place(Request $r): array
+    {
+        return $r->filled(['lat', 'lon'])
+            ? $this->owm->placeByCoordinates((float) $r->query('lat'), (float) $r->query('lon'))
+            : $this->owm->placeByCity($r->query('city', 'Nairobi'));
     }
 }

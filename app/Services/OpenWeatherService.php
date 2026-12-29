@@ -17,6 +17,7 @@ class OpenWeatherService
 {
     /* --------------------  OpenWeather relative paths  -------------------- */
     private const GEO_PATH      = 'geo/1.0/direct';
+    private const REVERSE_PATH  = 'geo/1.0/reverse';
     private const ONECALL_PATH  = 'data/3.0/onecall';
 
     private const FORECAST_DAYS = 5;
@@ -36,11 +37,14 @@ class OpenWeatherService
     /*  PUBLIC API                                                            */
     /* ====================================================================== */
 
-    /** Get *current* conditions for a city. */
-    public function current(string $city): CurrentWeather
+    /**
+     * Get *current* conditions for a place from `placeByCity()` or `placeByCoordinates()`.
+     *
+     * @param array{name: ?string, lat: float, lon: float} $place
+     */
+    public function current(array $place): CurrentWeather
     {
-        $place = $this->geocode($city);
-        $raw   = $this->oneCall($place['lat'], $place['lon']);
+        $raw = $this->oneCall($place['lat'], $place['lon']);
 
         return $this->mapCurrent($place['name'], $raw);
     }
@@ -48,18 +52,44 @@ class OpenWeatherService
     /**
      * Daily forecast, starting today.
      *
+     * @param array{name: ?string, lat: float, lon: float} $place
      * @return array{city: ?string, timezoneOffset: ?int, days: array<DailyWeather>}
      */
-    public function forecast(string $city): array
+    public function forecast(array $place): array
     {
-        $place = $this->geocode($city);
-        $raw   = $this->oneCall($place['lat'], $place['lon']);
+        $raw = $this->oneCall($place['lat'], $place['lon']);
 
         return [
             'city'           => $place['name'],
             'timezoneOffset' => $raw['timezone_offset'] ?? null,
             'days'           => array_map($this->mapDay(...), array_slice($raw['daily'], 0, self::FORECAST_DAYS)),
         ];
+    }
+
+    /** @return array{name: ?string, lat: float, lon: float} */
+    public function placeByCity(string $city): array
+    {
+        $found = $this->geocode($city);
+
+        return $this->place($found['name'], $found['lat'], $found['lon']);
+    }
+
+    /**
+     * The name is optional: weather is still useful when its lookup fails.
+     *
+     * @return array{name: ?string, lat: float, lon: float}
+     */
+    public function placeByCoordinates(float $lat, float $lon): array
+    {
+        $place = $this->place(null, $lat, $lon);
+
+        try {
+            $place['name'] = $this->reverseGeocode($place['lat'], $place['lon'])[0]['name'] ?? null;
+        } catch (WeatherUpstreamException|WeatherUnavailableException) {
+            // Already logged in get(). The failure is not cached, so the next request retries.
+        }
+
+        return $place;
     }
 
     /* ====================================================================== */
@@ -111,6 +141,12 @@ class OpenWeatherService
     /*  INTERNAL HELPERS                                                      */
     /* ====================================================================== */
 
+    /** Two decimals (about 1 km) let nearby visitors share a cache entry, and OpenWeather never gets an exact location. */
+    private function place(?string $name, float $lat, float $lon): array
+    {
+        return ['name' => $name, 'lat' => round($lat, 2), 'lon' => round($lon, 2)];
+    }
+
     /** Resolve a city to its name, latitude and longitude using the OWM geo API. */
     private function geocode(string $city): array
     {
@@ -120,13 +156,23 @@ class OpenWeatherService
                 'limit' => 1,
             ]);
 
-            if (empty($json[0]['lat']) || empty($json[0]['lon'])) {
+            if (! isset($json[0]['lat'], $json[0]['lon'])) { // not empty(): 0 is a valid coordinate
                 Cache::put("geo:$city", null, 60); // brief negative-cache
                 throw new CityNotFoundException();
             }
 
             return ['name' => $json[0]['name'] ?? null, 'lat' => $json[0]['lat'], 'lon' => $json[0]['lon']];
         });
+    }
+
+    /** Places near a coordinate, nearest first. An empty list is a valid, cached answer. */
+    private function reverseGeocode(float $lat, float $lon): array
+    {
+        return Cache::remember("reverse:$lat,$lon", $this->ttl * 60, fn () => $this->get('reverse', self::REVERSE_PATH, [
+            'lat'   => $lat,
+            'lon'   => $lon,
+            'limit' => 1,
+        ]));
     }
 
     /** Raw One Call 3.0 payload. Both endpoints share it, so a page load makes one request. */
